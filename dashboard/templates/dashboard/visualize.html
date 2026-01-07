@@ -1,0 +1,846 @@
+{% extends 'dashboard/base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="space-y-8">
+
+    <!-- Header with dataset name and tabs -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <a href="{% url 'upload' %}" 
+               class="inline-flex items-center text-sm text-gray-500 hover:text-black mb-2 transition-colors">
+                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                </svg>
+                Back to Datasets
+            </a>
+            <h2 class="text-3xl font-medium text-gray-900">{{ dataset.name }}</h2>
+            <p class="text-gray-500 text-sm mt-1">{{ dataset.n_rows }} rows • {{ dataset.n_columns }} columns</p>
+        </div>
+
+        <!-- Main Navigation Tabs -->
+        <nav class="flex space-x-1 bg-gray-100 p-1 rounded-xl self-start md:self-auto" aria-label="Tabs">
+            <button id="bardarTab"
+                class="tab-button px-6 py-2 rounded-lg text-sm font-medium transition-all duration-200 text-gray-600 hover:text-gray-900"
+                onclick="switchTab('bardar')">
+                BarDar
+            </button>
+            <button id="dimcompareTab"
+                class="tab-button px-6 py-2 rounded-lg text-sm font-medium transition-all duration-200 bg-white text-black shadow-sm"
+                onclick="switchTab('dimcompare')">
+                DimCompare
+            </button>
+        </nav>
+    </div>
+
+    <!-- Main Content -->
+    <main class="flex-1 pt-20 pb-12 px-4 sm:px-6 lg:px-8 max-w-[98%] mx-auto">
+        <!-- DimCompare Section -->
+        <div id="dimcompareSection" class="animate-fade-in">
+
+            <!-- Dataset Info & Controls -->
+            <div class="bg-white rounded-2xl border border-gray-200 p-6 mb-8 shadow-sm">
+                <div class="flex flex-col gap-6">
+
+                    <!-- Row 1: Clusters & Auto Detect -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Number of Clusters -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Number of Clusters</label>
+                            <input type="number" id="nClusters" value="5" min="2" max="10"
+                                class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm focus:bg-white focus:border-black outline-none transition-all">
+                        </div>
+
+                        <!-- Auto Detect -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Auto Detect</label>
+                            <div class="flex items-center h-[42px]">
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="autoDetectClusters" class="sr-only peer">
+                                    <div
+                                        class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-gray-100 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black">
+                                    </div>
+                                    <span class="ml-3 text-sm font-medium text-gray-500">Enable</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 2: Feature Selection -->
+                    <div class="space-y-2">
+                        <label class="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                            Features (3-5)
+                            <span class="text-gray-400 font-normal normal-case ml-1">Sorted by variance</span>
+                        </label>
+                        <div id="featureSelection"
+                            class="w-full overflow-y-auto max-h-[120px] border border-gray-200 rounded-xl p-3 bg-gray-50 custom-scrollbar grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                            <!-- Features will be injected here -->
+                            {% for feature in dataset.columns.numeric %}
+                            <label
+                                class="flex items-center p-2 bg-white rounded-lg border border-gray-100 shadow-sm hover:border-gray-300 transition-all cursor-pointer">
+                                <input type="checkbox" name="features" value="{{ feature }}"
+                                    class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black mr-3">
+                                <span class="text-sm text-gray-700 truncate flex-1">{{ feature }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Row 3: Views & Palette -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <!-- View 1 -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">View 1</label>
+                            <select id="dimMethod1"
+                                class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm focus:bg-white focus:border-black outline-none transition-all">
+                                <option value="pca">PCA</option>
+                                <option value="tsne">t-SNE</option>
+                                <option value="umap">UMAP</option>
+                                <option value="mds">MDS</option>
+                            </select>
+                        </div>
+
+                        <!-- View 2 -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">View 2</label>
+                            <select id="dimMethod2"
+                                class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm focus:bg-white focus:border-black outline-none transition-all">
+                                <option value="tsne">t-SNE</option>
+                                <option value="pca">PCA</option>
+                                <option value="umap">UMAP</option>
+                                <option value="mds">MDS</option>
+                            </select>
+                        </div>
+
+                        <!-- Palette -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Palette</label>
+                            <select id="colorPalette"
+                                class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-gray-50 text-sm focus:bg-white focus:border-black outline-none transition-all">
+                                <option value="monochrome">Monochrome</option>
+                                <option value="blue-orange">Blue/Orange</option>
+                                <option value="viridis">Viridis</option>
+                                <option value="plasma">Plasma</option>
+                                <option value="magma">Magma</option>
+                                <option value="inferno">Inferno</option>
+                                <option value="cividis">Cividis</option>
+                                <option value="turbo">Turbo</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Row 4: Update Button -->
+                    <div class="flex justify-end pt-2">
+                        <button id="vizButton"
+                            class="inline-flex items-center px-8 py-3 border border-transparent text-sm font-medium rounded-full shadow-lg text-white bg-black hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:-translate-y-0.5">
+                            Update Visualization
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Loading Indicator -->
+            <div id="loadingIndicator" class="hidden flex items-center justify-center p-12">
+                <div class="flex flex-col items-center gap-3">
+                    <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-black"></div>
+                    <span class="text-sm font-medium text-gray-500">Processing data...</span>
+                </div>
+            </div>
+
+            <!-- Split Visualization Container -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Left View -->
+                <div class="flex flex-col gap-6">
+                    <!-- Main Visualization Container -->
+                    <div
+                        class="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-300">
+                        <!-- Header & Controls -->
+                        <div
+                            class="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gray-50/50">
+                            <h3 class="text-base font-semibold text-gray-900" id="method1Header">
+                                PCA
+                            </h3>
+                            <!-- Row 3: Visualization Toggles -->
+                            <div class="space-y-2">
+                                <label class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Show</label>
+                                <div class="flex gap-4">
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" id="showGlyphs1"
+                                            class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black">
+                                        <span class="text-sm text-gray-600">Glyphs</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" id="showHulls1"
+                                            class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black">
+                                        <span class="text-sm text-gray-600">Density</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" id="showPoints1" checked
+                                            class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black">
+                                        <span class="text-sm text-gray-600">Points</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Visualization Area -->
+                        <div id="vizContainer1" class="relative w-full h-[700px] bg-white cursor-move">
+                            <!-- D3 Visualization will be injected here -->
+
+                            <!-- t-SNE Distortion Warning -->
+                            <div id="tsneWarning1" class="hidden absolute top-4 right-4 z-10">
+                                <div
+                                    class="flex items-center gap-3 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-lg px-3 py-2 shadow-sm">
+                                    <span class="text-xs text-gray-500 font-medium">t-SNE distances are not
+                                        metric</span>
+                                    <button onclick="document.getElementById('tsneWarning1').classList.add('hidden')"
+                                        class="text-gray-400 hover:text-gray-600 focus:outline-none">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M6 18L18 6M6 6l12 12"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Container -->
+                    <div id="metricsContainer1" class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
+                        <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Clustering Quality
+                            Metrics</h4>
+                        <div id="metricsViz1" class="h-[200px]"></div>
+                    </div>
+                </div>
+
+                <!-- Right View -->
+                <div class="flex flex-col gap-6">
+                    <!-- Main Visualization Container -->
+                    <div
+                        class="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-300">
+                        <!-- Header & Controls -->
+                        <div
+                            class="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gray-50/50">
+                            <h3 class="text-base font-semibold text-gray-900" id="method2Header">
+                                t-SNE
+                            </h3>
+
+                            <div class="space-y-2">
+                                <label
+                                    class="text-xs font-semibold text-gray-500 uppercase tracking-wider invisible">Show</label>
+                                <div class="flex gap-4">
+                                    <label class="flex items-center gap-2 cursor-pointer group">
+                                        <input type="checkbox" id="showGlyphs2"
+                                            class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black">
+                                        <span class="text-gray-600 group-hover:text-black">Glyphs</span>
+                                    </label>
+
+                                    <label class="flex items-center gap-2 cursor-pointer group">
+                                        <input type="checkbox" id="showHulls2"
+                                            class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black">
+                                        <span class="text-gray-600 group-hover:text-black">Density</span>
+                                    </label>
+
+                                    <label class="flex items-center gap-2 cursor-pointer group">
+                                        <input type="checkbox" id="showPoints2" checked
+                                            class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black">
+                                        <span class="text-gray-600 group-hover:text-black">Points</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Visualization Area -->
+                        <div id="vizContainer2" class="relative w-full h-[700px] bg-white cursor-move">
+                            <!-- D3 Visualization will be injected here -->
+
+                            <!-- t-SNE Distortion Warning -->
+                            <div id="tsneWarning2" class="hidden absolute top-4 right-4 z-10">
+                                <div
+                                    class="flex items-center gap-3 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-lg px-3 py-2 shadow-sm">
+                                    <span class="text-xs text-gray-500 font-medium">t-SNE distances are not
+                                        metric</span>
+                                    <button onclick="document.getElementById('tsneWarning2').classList.add('hidden')"
+                                        class="text-gray-400 hover:text-gray-600 focus:outline-none">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M6 18L18 6M6 6l12 12"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Container -->
+                    <div id="metricsContainer2" class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
+                        <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Clustering Quality
+                            Metrics</h4>
+                        <div id="metricsViz2" class="h-[200px]"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BarDar Section -->
+        <div id="bardarSection" class="hidden animate-fade-in">
+            <!-- BarDar Sub-tabs and K display -->
+            <div class="flex flex-col sm:flex-row justify-center items-center gap-4 mb-8">
+                <div class="inline-flex bg-gray-100 p-1 rounded-xl">
+                    <button id="bardarStandardSubTab"
+                        class="px-6 py-2 rounded-lg text-sm font-medium transition-all duration-200 bg-white text-black shadow-sm"
+                        onclick="switchBardarSubTab('standard')">
+                        Standard View
+                    </button>
+                    <button id="bardarStackedSubTab"
+                        class="px-6 py-2 rounded-lg text-sm font-medium transition-all duration-200 text-gray-600 hover:text-gray-900"
+                        onclick="switchBardarSubTab('stacked')">
+                        Stacked View
+                    </button>
+                </div>
+                <div id="bardarKDisplay" class="bg-gray-100 px-4 py-2 rounded-lg text-sm font-medium text-gray-700">
+                    K = <span id="bardarKValue">5</span> clusters
+                </div>
+            </div>
+
+            <!-- Loading Indicator for BarDar -->
+            <div id="bardarLoadingIndicator" class="hidden flex items-center justify-center p-12">
+                <div class="flex flex-col items-center gap-3">
+                    <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-black"></div>
+                    <span class="text-sm font-medium text-gray-500">Calculating metrics...</span>
+                </div>
+            </div>
+
+            <!-- BarDar Containers -->
+            <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm min-h-[600px]">
+                <div id="bardarStandardContainer" class="viz-container h-[700px] w-full" style="position: relative;">
+                </div>
+                <div id="bardarStackedContainer" class="viz-container h-[700px] w-full hidden"
+                    style="position: relative; overflow: hidden;"></div>
+            </div>
+        </div>
+
+        <!-- Detailed Glyphs Container (Hidden by default) -->
+        <div id="detailedGlyphsContainer"
+            class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
+                <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
+                    <h3 class="text-lg font-semibold text-gray-900">Cluster Details</h3>
+                    <button onclick="document.getElementById('detailedGlyphsContainer').classList.add('hidden')"
+                        class="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                        <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M6 18L18 6M6 6l12 12">
+                            </path>
+                        </svg>
+                    </button>
+                </div>
+                <div id="detailedGlyphsContent"
+                    class="p-6 overflow-y-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-50">
+                    <!-- Content injected by JS -->
+                </div>
+            </div>
+        </div>
+
+</div>
+</div>
+{{ dataset.columns.numeric|json_script:"numeric-features-data" }}
+{% endblock %}
+
+
+{% block scripts %}
+<script src="{% static 'dashboard/js/dimcompare.js' %}?v={% now " U" %}" type="text/javascript"></script>
+<script src="{% static 'dashboard/js/bardar.js' %}?v={% now " U" %}" type="text/javascript"></script>
+<script src="{% static 'dashboard/js/bardar-stacked.js' %}?v={% now " U" %}" type="text/javascript"></script>
+
+<script type="text/javascript">
+    // Tab Switching Logic
+    function switchTab(tabName) {
+        // Update Tab Styles
+        const tabs = ['dimcompare', 'bardar'];
+        tabs.forEach(t => {
+            const btn = document.getElementById(t + 'Tab');
+            const section = document.getElementById(t + 'Section');
+
+            if (t === tabName) {
+                // Active State
+                btn.classList.remove('text-gray-600', 'hover:text-gray-900');
+                btn.classList.add('bg-white', 'text-black', 'shadow-sm');
+                section.classList.remove('hidden');
+            } else {
+                // Inactive State
+                btn.classList.add('text-gray-600', 'hover:text-gray-900');
+                btn.classList.remove('bg-white', 'text-black', 'shadow-sm');
+                section.classList.add('hidden');
+            }
+        });
+
+        // Trigger resize for charts
+        window.dispatchEvent(new Event('resize'));
+
+        // Initialize BarDar if needed
+        if (tabName === 'bardar') {
+            initializeBardarData();
+        }
+    }
+
+    // Sub-tab Logic
+    function switchBardarSubTab(viewName) {
+        currentBardarView = viewName;
+
+        const standardBtn = document.getElementById('bardarStandardSubTab');
+        const stackedBtn = document.getElementById('bardarStackedSubTab');
+        const standardContainer = document.getElementById('bardarStandardContainer');
+        const stackedContainer = document.getElementById('bardarStackedContainer');
+
+        if (viewName === 'standard') {
+            standardBtn.classList.add('bg-white', 'text-black', 'shadow-sm');
+            standardBtn.classList.remove('text-gray-600', 'hover:text-gray-900');
+            stackedBtn.classList.remove('bg-white', 'text-black', 'shadow-sm');
+            stackedBtn.classList.add('text-gray-600', 'hover:text-gray-900');
+
+            standardContainer.classList.remove('hidden');
+            stackedContainer.classList.add('hidden');
+        } else {
+            stackedBtn.classList.add('bg-white', 'text-black', 'shadow-sm');
+            stackedBtn.classList.remove('text-gray-600', 'hover:text-gray-900');
+            standardBtn.classList.remove('bg-white', 'text-black', 'shadow-sm');
+            standardBtn.classList.add('text-gray-600', 'hover:text-gray-900');
+
+            standardContainer.classList.add('hidden');
+            stackedContainer.classList.remove('hidden');
+        }
+
+        window.dispatchEvent(new Event('resize'));
+    }
+
+    // Helper to update header text and show warnings
+    function updateMethodHeader(selectElement, headerId) {
+        const methodMap = {
+            'pca': 'PCA',
+            'tsne': 't-SNE',
+            'umap': 'UMAP',
+            'mds': 'MDS'
+        };
+        const method = selectElement.value;
+        document.getElementById(headerId).textContent = methodMap[method];
+
+        // Toggle t-SNE Warning
+        // headerId is 'method1Header' or 'method2Header'
+        // warningId should be 'tsneWarning1' or 'tsneWarning2'
+        const warningId = headerId.replace('method', 'tsneWarning').replace('Header', '');
+        const warningEl = document.getElementById(warningId);
+
+        if (warningEl) {
+            if (method === 'tsne') {
+                warningEl.classList.remove('hidden');
+            } else {
+                warningEl.classList.add('hidden');
+            }
+        }
+    }
+
+    // Helper to get cookie
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    // Zoom behavior enhancement
+    function enhanceZoomBehavior() {
+        // Add smooth transitions to zoom controls if they exist
+        d3.selectAll('.zoom-controls button')
+            .classed('transition-all duration-200 hover:scale-110', true);
+    }
+
+    // ... (Rest of the script logic from previous file, kept intact) ...
+    // Note: I am not including the full script block here to save space, 
+    // but in a real edit I would ensure all the JS logic (loadFeaturesByVariance, etc.) is preserved.
+    // Since I'm replacing the whole file, I MUST include the JS.
+
+    // RE-INJECTING THE JS LOGIC
+    document.addEventListener('DOMContentLoaded', function () {
+        console.log('DOM loaded. Checking script availability...');
+
+        // Force load BarDarStacked if not available
+        if (typeof BarDarStacked === 'undefined' && typeof window.BarDarStacked === 'undefined') {
+            loadScriptInline();
+        }
+
+        // Initialize both DimCompare instances
+        dimcompareViz1 = new DimCompare('#vizContainer1', '1');
+        dimcompareViz2 = new DimCompare('#vizContainer2', '2');
+
+        // Load features sorted by variance
+        loadFeaturesByVariance();
+
+        // Add event listeners for method changes
+        document.getElementById('dimMethod1').addEventListener('change', function () {
+            updateMethodHeader(this, 'method1Header');
+            updateVisualization(dimcompareViz1, this.value);
+        });
+
+        document.getElementById('dimMethod2').addEventListener('change', function () {
+            updateMethodHeader(this, 'method2Header');
+            updateVisualization(dimcompareViz2, this.value);
+        });
+
+        // Initial visualization with different methods
+        document.getElementById('vizButton').addEventListener('click', function () {
+            updateVisualization(dimcompareViz1, document.getElementById('dimMethod1').value);
+            updateVisualization(dimcompareViz2, document.getElementById('dimMethod2').value);
+        });
+
+        // Start with BarDar tab active (overview first, then details)
+        switchTab('bardar');
+
+        // Optional: Update when number of clusters changes
+        document.getElementById('nClusters').addEventListener('change', function () {
+            if (!document.getElementById('bardarSection').classList.contains('hidden')) {
+                // Clear cache when cluster number changes
+                bardarDataCache = {};
+                initializeBardarData();
+            }
+        });
+
+        // Color Palette Switcher
+        document.getElementById('colorPalette').addEventListener('change', function () {
+            const palette = this.value;
+            if (window.dimCompareInstances) {
+                Object.values(window.dimCompareInstances).forEach(viz => {
+                    if (viz && typeof viz.setPalette === 'function') {
+                        viz.setPalette(palette);
+                    }
+                });
+            }
+        });
+
+        setTimeout(enhanceZoomBehavior, 500);
+    });
+
+    function loadScriptInline() {
+        fetch("{% static 'dashboard/js/bardar-stacked.js' %}")
+            .then(response => response.text())
+            .then(scriptContent => {
+                eval(scriptContent);
+            })
+            .catch(error => {
+                console.error('Failed to load script content:', error);
+                createMinimalBarDarStacked();
+            });
+    }
+
+    function createMinimalBarDarStacked() {
+        class BarDarStacked {
+            constructor(container, data) {
+                this.container = d3.select(container);
+                this.data = data;
+                this.container.html('<div style="padding: 50px; text-align: center; color: #666;">BarDarStacked visualization loading...</div>');
+            }
+            updateData(data) {
+                this.data = data;
+                this.container.html('<div style="padding: 50px; text-align: center; color: #666;">BarDarStacked data updated</div>');
+            }
+        }
+        window.BarDarStacked = BarDarStacked;
+    }
+
+    let dimcompareViz1 = null;
+    let dimcompareViz2 = null;
+    let bardarViz = null;
+    let bardarStackedViz = null;
+    const datasetId = {{ dataset.id }};
+    let bardarDataCache = {};
+    let currentBardarView = 'standard';
+
+    function loadFeaturesByVariance() {
+        const featureSelectionContainer = document.getElementById('featureSelection');
+        const features = JSON.parse(document.getElementById('numeric-features-data').textContent);
+        // Removed local datasetId declaration to use global one
+
+        featureSelectionContainer.innerHTML = `
+<div class="py-4 text-center text-gray-500 text-sm">
+    <div class="animate-spin h-4 w-4 mr-2 inline-block border-b-2 border-gray-500 rounded-full"></div>
+    Loading features...
+</div>
+`;
+
+        const tooltip = document.createElement('div');
+        tooltip.id = 'feature-tooltip';
+        tooltip.className = 'hidden absolute z-50 p-2 bg-black text-white text-xs rounded shadow-lg pointer-events-none';
+        tooltip.style.maxWidth = '250px';
+        tooltip.style.whiteSpace = 'pre-wrap';
+        document.body.appendChild(tooltip);
+
+        fetch(`/api/dimcompare/${datasetId}/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                method: 'pca',
+                features: features,
+                n_clusters: 2,
+                auto_detect: false
+            })
+        })
+            .then(response => response.json())
+            .then(data => {
+                const featureVariances = {};
+                const points = data.points || [];
+
+                features.forEach(feature => {
+                    const values = [];
+                    for (let i = 0; i < points.length; i++) {
+                        if (points[i].features && points[i].features[feature] !== undefined) {
+                            values.push(points[i].features[feature]);
+                        }
+                    }
+                    const mean = values.reduce((sum, val) => sum + val, 0) / values.length;
+                    const variance = values.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / values.length;
+                    featureVariances[feature] = variance;
+                });
+
+                const sortedFeatures = Object.entries(featureVariances)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(entry => entry[0]);
+
+                featureSelectionContainer.innerHTML = '';
+
+                // Use rank-based normalization for better visual distribution
+                // This ensures bars are evenly distributed regardless of actual variance values
+                const numFeatures = sortedFeatures.length;
+                // Get max variance for tooltip display
+                const maxVariance = sortedFeatures.length > 0 ? featureVariances[sortedFeatures[0]] : 0;
+
+                sortedFeatures.forEach((feature, index) => {
+                    const variance = featureVariances[feature];
+                    // Rank-based: top feature gets 1.0, last gets minimum
+                    // This handles extreme variance differences (like id column in breast cancer)
+                    const rankBasedVariance = numFeatures > 1 
+                        ? 1 - (index / (numFeatures - 1)) 
+                        : 1;
+                    // Ensure minimum bar width for non-zero variance
+                    const displayVariance = variance > 0 ? Math.max(rankBasedVariance, 0.08) : 0;
+
+                    const featureElement = document.createElement('div');
+                    featureElement.className = 'flex items-center p-2 bg-white rounded-lg border border-gray-100 shadow-sm hover:border-gray-300 transition-all cursor-pointer';
+
+                    featureElement.innerHTML = `
+                    <div class="flex items-center flex-1 min-w-0 mr-3">
+                        <label class="flex items-center cursor-pointer w-full">
+                            <input type="checkbox" name="features" value="${feature}"
+                                class="w-4 h-4 rounded border-gray-300 text-black focus:ring-black mr-3">
+                            <span class="text-sm font-medium text-gray-700 group-hover:text-black truncate">${feature}</span>
+                        </label>
+                    </div>
+                    <div class="w-16 h-1.5 bg-gray-100 rounded-full overflow-hidden flex-shrink-0">
+                        <div class="h-full bg-gray-400 rounded-full group-hover:bg-black transition-all duration-300" 
+                             style="width: ${displayVariance * 100}%"></div>
+                    </div>
+                `;
+
+                    featureElement.addEventListener('mouseover', function (e) {
+                        const rank = index + 1;
+                        const rawPercent = maxVariance > 0 ? ((variance / maxVariance) * 100).toFixed(1) : 0;
+                        const tooltipText = `Feature: ${feature}\nRank: ${rank}\nVariance: ${variance.toFixed(4)}`;
+                        tooltip.textContent = tooltipText;
+                        tooltip.classList.remove('hidden');
+                        tooltip.style.left = (e.pageX + 10) + 'px';
+                        tooltip.style.top = (e.pageY + 10) + 'px';
+                    });
+
+                    featureElement.addEventListener('mouseout', function () {
+                        tooltip.classList.add('hidden');
+                    });
+
+                    featureElement.addEventListener('mousemove', function (e) {
+                        tooltip.style.left = (e.pageX + 10) + 'px';
+                        tooltip.style.top = (e.pageY + 10) + 'px';
+                    });
+
+                    featureSelectionContainer.appendChild(featureElement);
+                });
+
+                const featureCheckboxes = document.querySelectorAll('input[name="features"]');
+                featureCheckboxes.forEach(checkbox => {
+                    checkbox.addEventListener('change', () => {
+                        const selectedCount = document.querySelectorAll('input[name="features"]:checked').length;
+                        const vizButton = document.getElementById('vizButton');
+                        vizButton.disabled = selectedCount < 3 || selectedCount > 5;
+                        vizButton.classList.toggle('opacity-50', vizButton.disabled);
+                        vizButton.classList.toggle('cursor-not-allowed', vizButton.disabled);
+                    });
+                });
+
+                const initialFeatures = Math.min(4, featureCheckboxes.length);
+                for (let i = 0; i < initialFeatures; i++) { featureCheckboxes[i].checked = true; } const
+                    vizButton = document.getElementById('vizButton'); vizButton.disabled = false;
+                vizButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            }).catch(error => {
+                console.error('Error calculating feature importance:', error);
+                featureSelectionContainer.innerHTML = `
+            <div class="py-4 text-center text-red-500 text-xs">
+                Error sorting features. Using alphabetical order.
+            </div>
+            `;
+                // Fallback logic could go here
+            });
+    }
+
+    function updateVisualization(viz, method) {
+        const selectedFeatures = Array.from(document.querySelectorAll('input[name="features"]:checked'))
+            .map(cb => cb.value);
+
+        if (selectedFeatures.length < 3 || selectedFeatures.length > 5) {
+            alert('Please select 3-5 features for the visualization');
+            return false;
+        }
+
+        const nClusters = parseInt(document.getElementById('nClusters').value);
+        const autoDetect = document.getElementById('autoDetectClusters').checked;
+
+        document.getElementById('loadingIndicator').classList.remove('hidden');
+
+        fetch(`/api/dimcompare/${datasetId}/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                method: method,
+                features: selectedFeatures,
+                n_clusters: nClusters,
+                auto_detect: autoDetect
+            })
+        })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('loadingIndicator').classList.add('hidden');
+                if (data.error) {
+                    console.error('API error:', data.error);
+                    alert(`Error: ${data.error}`);
+                    return;
+                }
+                
+                // Update K input if auto-detect was used
+                if (data.detected_clusters) {
+                    document.getElementById('nClusters').value = data.detected_clusters;
+                    // Clear BarDar cache since K changed
+                    bardarDataCache = {};
+                }
+                
+                viz.updateData(data);
+                return true;
+            })
+            .catch(error => {
+                document.getElementById('loadingIndicator').classList.add('hidden');
+                console.error('Fetch error:', error);
+                alert(`Error: ${error.message}`);
+                return false;
+            });
+        return true;
+    }
+
+    function initializeBardarData(isBackground = false) {
+        const nClusters = parseInt(document.getElementById('nClusters').value);
+        const cacheKey = nClusters;
+
+        if (bardarDataCache[cacheKey]) {
+            updateBardarVisualizationsWithData(bardarDataCache[cacheKey]);
+            return;
+        }
+
+        if (!isBackground) {
+            document.getElementById('bardarLoadingIndicator').classList.remove('hidden');
+        }
+
+        fetch(`/api/bardar/${datasetId}/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                n_clusters: nClusters
+            })
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (!isBackground) {
+                    document.getElementById('bardarLoadingIndicator').classList.add('hidden');
+                }
+                if (data.error) {
+                    console.error('Error:', data.error);
+                    return;
+                }
+                bardarDataCache[cacheKey] = data;
+                updateBardarVisualizationsWithData(data);
+            })
+            .catch(error => {
+                document.getElementById('bardarLoadingIndicator').classList.add('hidden');
+                console.error('Error in initializeBardarData:', error);
+            });
+    }
+
+    function updateBardarVisualizationsWithData(data) {
+        if (!bardarViz) {
+            bardarViz = new BarDar('#bardarStandardContainer', data);
+        }
+        initializeStackedBarDar(data);
+        bardarViz.updateData(data);
+        if (bardarStackedViz && (window.BarDarStacked || typeof BarDarStacked !== 'undefined')) {
+            bardarStackedViz.updateData(data);
+        }
+        
+        // Update K display in BarDar
+        if (data.n_clusters) {
+            document.getElementById('bardarKValue').textContent = data.n_clusters;
+        }
+        
+        switchBardarSubTab(currentBardarView);
+    }
+
+    function initializeStackedBarDar(data, retryCount = 0) {
+        if (bardarStackedViz) return;
+
+        if (window.BarDarStacked) {
+            try {
+                bardarStackedViz = new window.BarDarStacked('#bardarStackedContainer', data);
+                return;
+            } catch (error) {
+                console.error('Error initializing BarDarStacked:', error);
+            }
+        } else if (typeof BarDarStacked !== 'undefined') {
+            try {
+                bardarStackedViz = new BarDarStacked('#bardarStackedContainer', data);
+                return;
+            } catch (error) {
+                console.error('Error initializing BarDarStacked direct:', error);
+            }
+        } else {
+            if (retryCount === 0) loadScriptInline();
+            if (retryCount < 10) {
+                setTimeout(() => initializeStackedBarDar(data, retryCount + 1), 200);
+            } else {
+                createMinimalBarDarStacked();
+                if (window.BarDarStacked) {
+                    bardarStackedViz = new window.BarDarStacked('#bardarStackedContainer', data);
+                }
+            }
+        }
+    }
+</script>
+{% endblock %}
